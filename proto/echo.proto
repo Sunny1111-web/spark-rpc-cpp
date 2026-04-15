@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+package sparkpush.rpc.bench;
+
+// 简单回声请求
+message EchoRequest {
+    bytes payload = 1;  // 原始负载
+}
+
+// 简单回声响应
+message EchoReply {
+    bytes payload = 1;  // 返回的负载
+}
+
+// 带元信息的回声请求
+message EchoMetaRequest {
+    bytes payload = 1;   // 原始负载
+    bool uppercase = 2;  // 是否转大写
+}
+
+// 带元信息的回声响应
+message EchoMetaReply {
+    bytes payload = 1;  // 返回的负载
+    uint32 size = 2;    // 负载长度
+}
+
+// 基准 Echo 服务接口
+service EchoService {
+    rpc Echo(EchoRequest) returns (EchoReply);          // 普通回声
+    rpc EchoMeta(EchoMetaRequest) returns (EchoMetaReply);  // 回声并返回长度
+}
+
