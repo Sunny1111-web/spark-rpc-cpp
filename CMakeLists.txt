@@ -13,7 +13,43 @@ set(SPARK_RPC_PROTO_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../proto CACHE PATH "Path to
 find_package(Protobuf REQUIRED)
 find_package(OpenSSL REQUIRED)
 find_package(ZLIB REQUIRED)
-find_package(ZSTD QUIET)
+# Ubuntu/Debian 的 libzstd-dev cmake config 使用小写包名 'zstd'，而非 'ZSTD'
+# 采用多级探测：config 模式（小写）→ config 模式（大写）→ find_library 兜底
+find_package(zstd CONFIG QUIET)
+if(zstd_FOUND)
+    set(ZSTD_FOUND TRUE)
+    message(STATUS "spark-rpc: found Zstd via config (zstd) version=${zstd_VERSION}")
+    if(NOT TARGET ZSTD::ZSTD)
+        if(TARGET zstd::libzstd_shared)
+            add_library(ZSTD::ZSTD ALIAS zstd::libzstd_shared)
+        elseif(TARGET zstd::libzstd_static)
+            add_library(ZSTD::ZSTD ALIAS zstd::libzstd_static)
+        endif()
+    endif()
+else()
+    find_package(ZSTD CONFIG QUIET)
+    if(ZSTD_FOUND)
+        message(STATUS "spark-rpc: found Zstd via config (ZSTD)")
+    else()
+        # 最终兜底：直接查找头文件和库文件（含 Ubuntu 多架构路径）
+        find_library(ZSTD_LIBRARY NAMES zstd
+            PATHS /usr/lib /usr/local/lib /usr/lib/x86_64-linux-gnu NO_DEFAULT_PATH)
+        find_path(ZSTD_INCLUDE_DIR NAMES zstd.h
+            PATHS /usr/include /usr/local/include NO_DEFAULT_PATH)
+        if(ZSTD_LIBRARY AND ZSTD_INCLUDE_DIR)
+            set(ZSTD_FOUND TRUE)
+            message(STATUS "spark-rpc: found Zstd via find_library: ${ZSTD_LIBRARY}")
+            if(NOT TARGET ZSTD::ZSTD)
+                add_library(ZSTD::ZSTD UNKNOWN IMPORTED)
+                set_target_properties(ZSTD::ZSTD PROPERTIES
+                    IMPORTED_LOCATION "${ZSTD_LIBRARY}"
+                    INTERFACE_INCLUDE_DIRECTORIES "${ZSTD_INCLUDE_DIR}")
+            endif()
+        else()
+            message(STATUS "spark-rpc: Zstd NOT found (lib=${ZSTD_LIBRARY} inc=${ZSTD_INCLUDE_DIR})")
+        endif()
+    endif()
+endif()
 
 # 优先查找系统 muduo，若未找到可切换为捆绑源码
 find_path(MUDUO_INCLUDE_DIR muduo/net/TcpServer.h
@@ -67,6 +103,8 @@ set(SPARK_RPC_SOURCES
     src/rpc_client.cpp
     src/registry.cpp
     src/load_balancer.cpp
+    src/rpc_channel.cpp
+    src/rpc_controller.cpp
 )
 
 add_library(spark_rpc ${SPARK_RPC_SOURCES})
@@ -109,4 +147,7 @@ if(SPARK_RPC_ENABLE_BENCH)
     target_link_libraries(spark_rpc_bench_example_client PRIVATE spark_rpc spark_push_proto muduo_net muduo_base)
     add_executable(spark_rpc_bench_example_cluster bench/bench_example_cluster.cpp)
     target_link_libraries(spark_rpc_bench_example_cluster PRIVATE spark_rpc spark_push_proto muduo_net muduo_base)
+
+    add_executable(channel_example bench/example.cpp)
+    target_link_libraries(channel_example PRIVATE spark_rpc spark_push_proto muduo_net muduo_base)
 endif()
