@@ -53,8 +53,15 @@ int32_t ReadInt32(const char* data) {
 }
 
 // 按需压缩：未达到阈值或类型为 None 时直接跳过
-bool MaybeCompress(CompressionType type, const CodecOptions& options, std::string& payload, std::string* error) {
-    if (type == CompressionType::kNone || payload.size() < options.compression_threshold) {
+// type 为引用：若因阈值不足而跳过压缩，会将 type 降级回 kNone，
+// 确保帧头的压缩标记与 Body 的实际状态始终一致，防止接收方解压失败
+bool MaybeCompress(CompressionType& type, const CodecOptions& options, std::string& payload, std::string* error) {
+    if (type == CompressionType::kNone) {
+        return true;
+    }
+    if (payload.size() < options.compression_threshold) {
+        // 数据量不足阈值，跳过压缩并将 type 降级为 kNone
+        type = CompressionType::kNone;
         return true;
     }
     std::string compressed;
@@ -122,20 +129,21 @@ uint32_t ComputeChecksum(const std::string& body) {
 }
 
 // 构建请求帧体：写入长度字段 + 具体字符串 + 负载
-bool BuildRequestBody(const RpcRequest& request, const CodecOptions& options, std::string& body, std::string* error) {
+// actual_compression 输出参数：返回实际发生的压缩类型（可能因阈值被降级为 kNone）
+// 设计原则：先将所有字段（元数据头 + payload）打包为完整明文 body，
+// 再对整个 body 统一压缩，与解码侧对整体 body 解压的逻辑完全对称。
+bool BuildRequestBody(const RpcRequest& request, const CodecOptions& options, std::string& body,
+                      CompressionType& actual_compression, std::string* error) {
     if (request.service.size() > 0xFFFF || request.method.size() > 0xFFFF || request.route_key.size() > 0xFFFF) {
         if (error != nullptr) {
             *error = "service/method/route too long";
         }
         return false;
     }
-    std::string payload = request.payload;
-    if (!MaybeCompress(request.compression, options, payload, error)) {
-        return false;
-    }
 
+    // 第一步：将所有字段打包为完整明文 body
     body.clear();
-    body.reserve(2 + 2 + 2 + 4 + request.service.size() + request.method.size() + request.route_key.size() + payload.size());
+    body.reserve(2 + 2 + 2 + 4 + request.service.size() + request.method.size() + request.route_key.size() + request.payload.size());
     WriteUint16(static_cast<uint16_t>(request.service.size()), body);
     WriteUint16(static_cast<uint16_t>(request.method.size()), body);
     WriteUint16(static_cast<uint16_t>(request.route_key.size()), body);
@@ -143,29 +151,43 @@ bool BuildRequestBody(const RpcRequest& request, const CodecOptions& options, st
     body.append(request.service);
     body.append(request.method);
     body.append(request.route_key);
-    body.append(payload);
+    body.append(request.payload);
+
+    // 第二步：对整个 body 统一压缩（含元数据头与 payload）
+    // 解码侧在 DecodeAndVerify 中对整体 body 解压，两侧逻辑完全对称
+    actual_compression = request.compression;
+    if (!MaybeCompress(actual_compression, options, body, error)) {
+        return false;
+    }
     return true;
 }
 
 // 构建响应帧体：状态码 + 错误消息 + 负载
-bool BuildResponseBody(const RpcResponse& response, const CodecOptions& options, std::string& body, std::string* error) {
+// actual_compression 输出参数：返回实际发生的压缩类型（可能因阈值被降级为 kNone）
+// 设计原则：先将所有字段（状态码 + 错误消息 + payload）打包为完整明文 body，
+// 再对整个 body 统一压缩，与解码侧对整体 body 解压的逻辑完全对称。
+bool BuildResponseBody(const RpcResponse& response, const CodecOptions& options, std::string& body,
+                       CompressionType& actual_compression, std::string* error) {
     if (response.error_message.size() > 0xFFFF) {
         if (error != nullptr) {
             *error = "error message too long";
         }
         return false;
     }
-    std::string payload = response.payload;
-    if (!MaybeCompress(response.compression, options, payload, error)) {
-        return false;
-    }
 
+    // 第一步：将所有字段打包为完整明文 body
     body.clear();
-    body.reserve(4 + 2 + response.error_message.size() + payload.size());
+    body.reserve(4 + 2 + response.error_message.size() + response.payload.size());
     WriteInt32(response.status_code, body);
     WriteUint16(static_cast<uint16_t>(response.error_message.size()), body);
     body.append(response.error_message);
-    body.append(payload);
+    body.append(response.payload);
+
+    // 第二步：对整个 body 统一压缩
+    actual_compression = response.compression;
+    if (!MaybeCompress(actual_compression, options, body, error)) {
+        return false;
+    }
     return true;
 }
 
@@ -307,9 +329,12 @@ bool EncodeRequest(const RpcRequest& request, const CodecOptions& options, std::
     header.request_id = request.request_id;
 
     std::string body;
-    if (!BuildRequestBody(request, options, body, error)) {
+    CompressionType actual_compression = request.compression;
+    if (!BuildRequestBody(request, options, body, actual_compression, error)) {
         return false;
     }
+    // 用实际压缩类型更新帧头（可能因阈值被降级为 kNone）
+    header.compression = actual_compression;
     if (!EncryptIfNeeded(header.encryption, options, body, error)) {
         return false;
     }
@@ -340,9 +365,12 @@ bool EncodeResponse(const RpcResponse& response, const CodecOptions& options, st
     header.request_id = response.request_id;
 
     std::string body;
-    if (!BuildResponseBody(response, options, body, error)) {
+    CompressionType actual_compression = response.compression;
+    if (!BuildResponseBody(response, options, body, actual_compression, error)) {
         return false;
     }
+    // 用实际压缩类型更新帧头（可能因阈值被降级为 kNone）
+    header.compression = actual_compression;
     if (!EncryptIfNeeded(header.encryption, options, body, error)) {
         return false;
     }

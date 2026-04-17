@@ -57,6 +57,17 @@ void RpcServer::OnMessage(const muduo::net::TcpConnectionPtr& conn, muduo::net::
         std::string error;
         if (!DecodeFrame(frame, options_, decoded, &error)) {
             fprintf(stderr, "[rpc_server] decode frame failed: %s\n", error.c_str());
+            // 方案B：不直接断连，回复结构化错误响应
+            // 帧头已在上方成功解码，request_id 是可靠的，客户端可据此唤醒等待线程
+            RpcResponse err_resp;
+            err_resp.request_id = header.request_id;  // 使用真实 ID，客户端 Fulfill 能精准找到等待者
+            err_resp.status_code = -1;
+            err_resp.error_message = "server decode failed: " + error;
+            std::string err_frame;
+            if (EncodeResponse(err_resp, options_, err_frame, nullptr)) {
+                conn->send(err_frame);
+            }
+            // 解码失败意味着协议异常或数据损坏，关闭连接防止进一步污染
             conn->shutdown();
             return;
         }
