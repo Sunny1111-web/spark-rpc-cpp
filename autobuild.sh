@@ -10,7 +10,7 @@ fi
 rm -rf build/*
 
 cd build && \
-    cmake .. && \
+    cmake -DSPARK_RPC_ENABLE_ETCD=ON .. && \
     make -j$(nproc)
 
 echo "---------------------------------------"

@@ -3,6 +3,7 @@ project(spark_rpc LANGUAGES CXX)
 
 option(SPARK_RPC_ENABLE_BENCH "Build spark-rpc benchmark tool" ON)
 option(SPARK_RPC_USE_BUNDLED_MUDUO "Build bundled muduo when system muduo is unavailable" OFF)
+option(SPARK_RPC_ENABLE_ETCD "Enable HTTP-based Etcd service discovery" OFF)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -78,15 +79,15 @@ endif()
 
 if(SPARK_RPC_ENABLE_BENCH AND NOT TARGET spark_push_proto)
     # 生成 bench 所需的 proto 代码
-    set(SPARK_RPC_PROTO_FILE ${CMAKE_CURRENT_SOURCE_DIR}/proto/echo.proto CACHE FILEPATH "Path to echo proto file")
-    if(EXISTS ${SPARK_RPC_PROTO_FILE})
-        message(STATUS "spark-rpc: generating proto from ${SPARK_RPC_PROTO_FILE}")
-        protobuf_generate_cpp(SPARK_RPC_PROTO_SRCS SPARK_RPC_PROTO_HDRS ${SPARK_RPC_PROTO_FILE})
+    file(GLOB PROTO_FILES "${CMAKE_CURRENT_SOURCE_DIR}/proto/*.proto")
+    if(PROTO_FILES)
+        message(STATUS "spark-rpc: generating proto from ${PROTO_FILES}")
+        protobuf_generate_cpp(SPARK_RPC_PROTO_SRCS SPARK_RPC_PROTO_HDRS ${PROTO_FILES})
         add_library(spark_push_proto ${SPARK_RPC_PROTO_SRCS} ${SPARK_RPC_PROTO_HDRS})
         target_include_directories(spark_push_proto PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
         target_link_libraries(spark_push_proto PUBLIC protobuf::libprotobuf)
     else()
-        message(FATAL_ERROR "spark_push_proto target not found. Set SPARK_RPC_PROTO_FILE or disable SPARK_RPC_ENABLE_BENCH.")
+        message(FATAL_ERROR "spark_push_proto targets not found. Provide .proto files in proto/ directory.")
     endif()
 endif()
 
@@ -102,6 +103,7 @@ set(SPARK_RPC_SOURCES
     src/rpc_server.cpp
     src/rpc_client.cpp
     src/registry.cpp
+    src/etcd_registry.cpp
     src/load_balancer.cpp
     src/rpc_channel.cpp
     src/rpc_controller.cpp
@@ -129,6 +131,25 @@ if(ZSTD_FOUND)
     target_compile_definitions(spark_rpc PUBLIC SPARK_RPC_HAS_ZSTD=1)
 else()
     target_compile_definitions(spark_rpc PUBLIC SPARK_RPC_HAS_ZSTD=0)
+endif()
+
+if(SPARK_RPC_ENABLE_ETCD)
+    target_compile_definitions(spark_rpc PUBLIC SPARK_RPC_ENABLE_ETCD=1)
+    if(SPARK_RPC_ENABLE_BENCH)
+        # 单文件简易联调样例
+        add_executable(spark_rpc_bench_etcd_example bench/bench_etcd_example.cpp)
+        target_link_libraries(spark_rpc_bench_etcd_example PRIVATE spark_rpc spark_push_proto muduo_net muduo_base)
+        
+        # 将分离的模拟测试程序加入构建
+        add_executable(spark_rpc_bench_etcd_server bench/bench_etcd_server.cpp)
+        target_link_libraries(spark_rpc_bench_etcd_server PRIVATE spark_rpc spark_push_proto muduo_net muduo_base)
+        
+        add_executable(spark_rpc_bench_etcd_client bench/bench_etcd_client.cpp)
+        target_link_libraries(spark_rpc_bench_etcd_client PRIVATE spark_rpc spark_push_proto muduo_net muduo_base)
+        
+        add_executable(spark_rpc_bench_etcd_multi bench/bench_etcd_multi.cpp)
+        target_link_libraries(spark_rpc_bench_etcd_multi PRIVATE spark_rpc spark_push_proto muduo_net muduo_base)
+    endif()
 endif()
 
 target_compile_features(spark_rpc PUBLIC cxx_std_17)
