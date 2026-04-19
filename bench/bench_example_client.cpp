@@ -3,6 +3,7 @@
 #include <vector>
 
 #include "echo.pb.h"
+#include "math.pb.h"
 #include "spark_rpc/rpc_client.h"
 
 // 测试用例结构体
@@ -80,6 +81,26 @@ int main(int argc, char* argv[]) {
                       << (data_ok ? "" : " [data mismatch!]") << "\n";
             data_ok ? ++pass : ++fail;
         }
+    }
+
+    std::cout << "\n========== CallTyped MathService 测试 ==========" << std::endl;
+    sparkpush::rpc::test::AddRequest add_req;
+    add_req.set_a(50);
+    add_req.set_b(150);
+    sparkpush::rpc::test::AddReply add_resp;
+    std::string err;
+    bool ok = client.CallTyped("MathService", "Add", add_req, add_resp,
+                               sparkpush::rpc::SerializationType::kProtobuf,
+                               sparkpush::rpc::CompressionType::kNone,
+                               sparkpush::rpc::EncryptionType::kNone, 3000, &err);
+    if (!ok) {
+        std::cerr << "FAIL CallTyped MathService -> " << err << "\n";
+        ++fail;
+    } else {
+        bool math_ok = (add_resp.result() == 200);
+        std::cout << (math_ok ? "PASS" : "FAIL") << " MathService.Add(50, 150) -> " 
+                  << add_resp.result() << "\n";
+        math_ok ? ++pass : ++fail;
     }
 
     std::cout << "\n========== 结果汇总 ==========" << std::endl;

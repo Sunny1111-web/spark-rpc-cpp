@@ -1,0 +1,17 @@
+syntax = "proto3";
+option cc_generic_services = true;
+
+package sparkpush.rpc.test;
+
+message AddRequest {
+    int32 a = 1;
+    int32 b = 2;
+}
+
+message AddReply {
+    int32 result = 1;
+}
+
+service MathService {
+    rpc Add(AddRequest) returns (AddReply);
+}

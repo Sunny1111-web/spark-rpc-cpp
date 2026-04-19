@@ -5,6 +5,7 @@
 #include <muduo/net/InetAddress.h>
 
 #include "echo.pb.h"
+#include "math.pb.h"
 #include "spark_rpc/rpc_server.h"
 #include "spark_rpc/serialization.h"
 
@@ -51,6 +52,14 @@ int main(int argc, char* argv[]) {
             }
             resp.set_payload(std::move(data));
             resp.set_size(static_cast<uint32_t>(resp.payload().size()));
+            return true;
+        });
+
+    // 注册 MathService::Add
+    server.RegisterHandlerTyped<sparkpush::rpc::test::AddRequest, sparkpush::rpc::test::AddReply>(
+        "MathService", "Add",
+        [](const sparkpush::rpc::test::AddRequest& req, sparkpush::rpc::test::AddReply& resp, std::string* /*error*/) {
+            resp.set_result(req.a() + req.b());
             return true;
         });
 

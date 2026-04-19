@@ -3,6 +3,7 @@
 #include <vector>
 
 #include "echo.pb.h"
+#include "math.pb.h"
 #include "spark_rpc/rpc_client.h"
 #include "spark_rpc/rpc_channel.h"
 #include "spark_rpc/rpc_controller.h"
@@ -32,6 +33,7 @@ int main(int argc, char* argv[]) {
 
     sparkpush::rpc::RpcChannel channel(&client);
     sparkpush::rpc::bench::EchoService_Stub stub(&channel);
+    sparkpush::rpc::test::MathService_Stub math_stub(&channel);
 
     // --- 定义多种压缩/加密组合的测试用例 ---
     // 注意：payload 长度分为两档：< 1024 字节（低于压缩阈值）和 > 1024 字节（触发真正压缩）
@@ -75,6 +77,23 @@ int main(int argc, char* argv[]) {
                       << (data_ok ? "" : " [data mismatch!]") << "\n";
             data_ok ? ++pass : ++fail;
         }
+    }
+
+    std::cout << "\n========== MathService_Stub 测试 ==========" << std::endl;
+    sparkpush::rpc::test::AddRequest add_req;
+    add_req.set_a(100);
+    add_req.set_b(200);
+    sparkpush::rpc::test::AddReply add_resp;
+    sparkpush::rpc::RpcController math_cntl;
+    math_stub.Add(&math_cntl, &add_req, &add_resp, nullptr);
+    if (math_cntl.Failed()) {
+        std::cerr << "FAIL MathService.Add -> " << math_cntl.ErrorText() << "\n";
+        ++fail;
+    } else {
+        bool math_ok = (add_resp.result() == 300);
+        std::cout << (math_ok ? "PASS" : "FAIL") << " MathService.Add(100, 200) -> " 
+                  << add_resp.result() << "\n";
+        math_ok ? ++pass : ++fail;
     }
 
     std::cout << "\n========== 结果汇总 ==========" << std::endl;

@@ -181,8 +181,8 @@ void EtcdRegistry::Register(const std::string& service, const Endpoint& endpoint
 
 void EtcdRegistry::Unregister(const std::string& service, const Endpoint& endpoint) {
     // 注意：如果是同一个 RpcServer 下拉起了多个服务，这里的 Lease 是被大家复用的。
-    // 因此在下线单个服务时，我们绝对不能去 Revoke 这个 Lease (否则会把其他服务一起干掉)，
-    // 我们只需要将其对应的 Key 原地删掉即可。Lease 会在整个程序退出或者崩溃时自动死亡。
+    // 因此在下线单个服务时，不能去 Revoke 这个 Lease (否则会把其他服务一起删除)，
+    // 只需要将其对应的 Key 原地删掉即可。Lease 会在整个程序退出或者崩溃时自动死亡。
     
     httplib::Client cli(host_, port_);
     std::string key = MakeKey(service, endpoint);
@@ -294,7 +294,7 @@ std::vector<Endpoint> EtcdRegistry::List(const std::string& service) const {
     }
     cache_[service] = endpoints;
     
-    // 安排后台 Watcher 根据差异进行热更新 (仅需启动一次全局监听)
+    // 安排后台 Watcher 根据差异进行热更新
     {
         std::lock_guard<std::mutex> wlock(watch_mutex_);
         if (!global_watch_started_) {
