@@ -15,7 +15,7 @@ bool Equals(const Endpoint& lhs, const Endpoint& rhs) {
 }  // namespace
 
 // 注册服务节点，避免重复
-void ServiceRegistry::Register(const std::string& service, const Endpoint& endpoint) {
+void LocalRegistry::Register(const std::string& service, const Endpoint& endpoint) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto& vec = services_[service];
     auto it = std::find_if(vec.begin(), vec.end(), [&](const Endpoint& ep) { return Equals(ep, endpoint); });
@@ -25,7 +25,7 @@ void ServiceRegistry::Register(const std::string& service, const Endpoint& endpo
 }
 
 // 取消注册指定节点
-void ServiceRegistry::Unregister(const std::string& service, const Endpoint& endpoint) {
+void LocalRegistry::Unregister(const std::string& service, const Endpoint& endpoint) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto it = services_.find(service);
     if (it == services_.end()) {
@@ -36,7 +36,7 @@ void ServiceRegistry::Unregister(const std::string& service, const Endpoint& end
 }
 
 // 列出服务的所有节点（线程安全复制）
-std::vector<Endpoint> ServiceRegistry::List(const std::string& service) const {
+std::vector<Endpoint> LocalRegistry::List(const std::string& service) const {
     std::lock_guard<std::mutex> lock(mutex_);
     auto it = services_.find(service);
     if (it == services_.end()) {

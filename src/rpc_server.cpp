@@ -16,6 +16,29 @@ RpcServer::RpcServer(muduo::net::EventLoop* loop, const muduo::net::InetAddress&
     server_.setMessageCallback([this](const muduo::net::TcpConnectionPtr& conn, muduo::net::Buffer* buf, muduo::Timestamp ts) {
         OnMessage(conn, buf, ts);
     });
+    
+    my_endpoint_.host = addr.toIp();
+    my_endpoint_.port = addr.port();
+}
+
+RpcServer::~RpcServer() {
+    if (registry_) {
+        // 收集所有的唯一 service 进行下线
+        std::unordered_map<std::string, bool> services;
+        for (const auto& kv : handlers_) {
+            auto pos = kv.first.find('#');
+            if (pos != std::string::npos) {
+                services[kv.first.substr(0, pos)] = true;
+            }
+        }
+        for (const auto& kv : services) {
+            registry_->Unregister(kv.first, my_endpoint_);
+        }
+    }
+}
+
+void RpcServer::EnableRegistry(Registry* registry) {
+    registry_ = registry;
 }
 
 void RpcServer::RegisterHandler(const std::string& service, const std::string& method, RpcHandler handler) {
@@ -25,6 +48,20 @@ void RpcServer::RegisterHandler(const std::string& service, const std::string& m
 void RpcServer::Start() {
     worker_pool_.Start();
     server_.start();
+    
+    // 如果启用了服务注册中心，则在启动后将所提供的所有 service 注册上去
+    if (registry_) {
+        std::unordered_map<std::string, bool> services;
+        for (const auto& kv : handlers_) {
+            auto pos = kv.first.find('#');
+            if (pos != std::string::npos) {
+                services[kv.first.substr(0, pos)] = true;
+            }
+        }
+        for (const auto& kv : services) {
+            registry_->Register(kv.first, my_endpoint_);
+        }
+    }
 }
 
 // 连接建立/关闭时的处理

@@ -278,7 +278,7 @@ bool RpcClient::WaitConnected(int timeout_ms) {
     return ok && connected_;
 }
 
-RpcClientCluster::RpcClientCluster(const ServiceRegistry& registry, LoadBalancer& load_balancer, CodecOptions options)
+RpcClientCluster::RpcClientCluster(const Registry& registry, LoadBalancer& load_balancer, CodecOptions options)
     : registry_(registry), load_balancer_(load_balancer), options_(std::move(options)) {}
 
 RpcClientCluster::~RpcClientCluster() {

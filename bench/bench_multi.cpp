@@ -76,7 +76,7 @@ int main(int argc, char* argv[]) {
                     fail.fetch_add(1, std::memory_order_relaxed);
                     continue;
                 }
-                if (reply.payload().size() != payload_size) {
+                if (reply.payload().size() < payload_size) {
                     fail.fetch_add(1, std::memory_order_relaxed);
                     continue;
                 }

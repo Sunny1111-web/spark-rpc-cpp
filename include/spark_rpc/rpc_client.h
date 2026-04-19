@@ -101,7 +101,7 @@ private:
 class RpcClientCluster {
 public:
     // 基于注册中心与负载均衡器的多节点客户端
-    RpcClientCluster(const ServiceRegistry& registry, LoadBalancer& load_balancer, CodecOptions options);
+    RpcClientCluster(const Registry& registry, LoadBalancer& load_balancer, CodecOptions options);
     ~RpcClientCluster();
 
     // 按 service 调用 RPC，内部进行节点选择
@@ -127,7 +127,7 @@ private:
     // 将 Endpoint 转为 map key
     static std::string MakeKey(const Endpoint& endpoint);
 
-    const ServiceRegistry& registry_;                           // 服务发现
+    const Registry& registry_;                                  // 服务发现
     LoadBalancer& load_balancer_;                               // 负载均衡策略
     CodecOptions options_;                                      // 编解码配置
     std::unordered_map<std::string, std::unique_ptr<RpcClient>> clients_;  // 每个节点的 client 缓存

@@ -15,6 +15,7 @@
 #include "spark_rpc/thread_pool.h"
 #include "spark_rpc/codec.h"
 #include "spark_rpc/serialization.h"
+#include "spark_rpc/registry.h"
 
 namespace sparkpush::rpc {
 
@@ -25,6 +26,10 @@ public:
     // 创建 RPC 服务端，指定 IO 线程、工作线程和编解码配置
     RpcServer(muduo::net::EventLoop* loop, const muduo::net::InetAddress& addr, int io_threads, int worker_threads,
               CodecOptions options);
+    ~RpcServer();
+
+    // 启用服务发现注册中心
+    void EnableRegistry(Registry* registry);
 
     // 注册原始处理器，request/response 由调用方自行解析与填充
     void RegisterHandler(const std::string& service, const std::string& method, RpcHandler handler);
@@ -68,6 +73,9 @@ private:
     CodecOptions options_;                             // 编解码配置
     sparkpush::ThreadPool worker_pool_;                // 业务线程池
     std::unordered_map<std::string, RpcHandler> handlers_;  // 注册的处理器表 <Service#Method, handler>
+    
+    Registry* registry_{nullptr};                      // 服务注册中心（可选）
+    Endpoint my_endpoint_;                             // 当前服务地址
 };
 
 }  // namespace sparkpush::rpc
