@@ -34,6 +34,8 @@ CHANGELOG.local.md
 
 # Docs
 /docs/PRD
+/docs/design.md
+/docs/bug_compression_timeout.md
 
 # Executables
 bench_main
