@@ -1,6 +1,50 @@
+# Build directories
 /build
-/build_dbg
+/build*/
+/build_dbg/
+CMakeCache.txt
+CMakeFiles
+CMakeScripts
+Testing
+Makefile
+cmake_install.cmake
+install_manifest.txt
+compile_commands.json
+
+# Object files and libraries
+*.o
+*.a
+*.so
+*.dylib
+*.dll
+*.exe
+
+# IDEs / Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# User specific or local notes
 优化.md
 1.md
 CHANGELOG.local.md
+
+# Docs
 /docs/PRD
+
+# Executables
+bench_main
+spark_rpc_bench
+spark_rpc_bench_server
+spark_rpc_bench_multi
+spark_rpc_bench_async
+spark_rpc_bench_etcd_example
+spark_rpc_bench_etcd_server
+spark_rpc_bench_etcd_client
+spark_rpc_bench_etcd_multi
+spark_rpc_bench_example_client
+spark_rpc_bench_example_cluster
+channel_example
